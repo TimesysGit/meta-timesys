@@ -1109,9 +1109,72 @@ python () {
             d.appendVarFlag('do_vigiles_check', 'noexec', "1")
 }
 
+def vigiles_merge_external_sboms(d, manifest):
+    import json
+    import os
+    import subprocess
+
+    paths = (d.getVar('VIGILES_EXTERNAL_SBOMS', True) or '').split()
+    if not paths:
+        return manifest
+
+    def enabled(name, default):
+        value = d.getVar(name, True)
+        return default if value is None else value.strip().lower() in ('1', 'true', 'yes', 'y')
+
+    runtime = d.getVar('VIGILES_EXTERNAL_SBOM_PYTHON', True) or 'python3'
+    original_env = d.getVar('BB_ORIGENV', False)
+    search_path = (original_env.getVar('PATH', True) if original_env else None) or os.environ.get('PATH', '')
+    if not os.path.isabs(runtime):
+        runtime = bb.utils.which(search_path, runtime)
+    if not runtime or not os.path.isfile(runtime) or not os.access(runtime, os.X_OK):
+        log_vigiles_response(d, "ERROR", "Vigiles: Python runtime 3.9 or above was not found; skipping external SPDX merge.", fatal_only=True)
+        return manifest
+
+    request = {
+        'manifest': manifest,
+        'paths': paths,
+        'topdir': d.getVar('TOPDIR', True),
+        'parents': d.getVar('VIGILES_EXTERNAL_SBOM_PARENTS', True) or '{}',
+        'exclude_files': (d.getVar('VIGILES_EXCLUDE', True) or '').split(),
+        'include_closed': enabled('VIGILES_INCLUDE_CLOSED_LICENSES', True),
+    }
+    if enabled('VIGILES_EXTERNAL_SBOM_DEBUG', False):
+        request['debug_dir'] = os.path.join(d.getVar('VIGILES_DIR', True), 'debug')
+        request['debug_name'] = '%s-%s' % (d.getVar('PN', True), d.getVar('MACHINE', True))
+    script = os.path.join(d.getVar('VIGILES_LAYERDIR', True), 'scripts', 'vigiles_spdx_bridge.py')
+    try:
+        process = subprocess.Popen([runtime, '-I', script], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stdout, stderr = process.communicate(json.dumps(request).encode('utf-8'))
+        if process.returncode:
+            raise RuntimeError("Importer exited with status %d: %s" % (
+                process.returncode, stderr.decode('utf-8', 'replace')[-2048:]))
+        response = json.loads(stdout.decode('utf-8'))
+        if not isinstance(response, dict) or not isinstance(response.get('manifest'), dict):
+            raise ValueError("Importer returned an invalid manifest response")
+    except Exception as exc:
+        log_vigiles_response(d, "ERROR", "Vigiles: External SPDX merge could not run: %s; using original parent SBOM." % exc, fatal_only=True)
+        return manifest
+
+    # Log outside the subprocess exception handler so explicit FATAL is retained.
+    failures = response.get('failures', [])
+    diagnostics = response.get('warnings', []) or failures
+    if diagnostics:
+        log_vigiles_response(d, "ERROR" if failures else "WARNING",
+                            "Vigiles external SPDX import: %s" % '\n'.join(diagnostics), fatal_only=True)
+    bb.note("Vigiles: %s" % response.get('summary', 'External SPDX merge completed.'))
+    return response['manifest']
+
+
+vigiles_merge_external_sboms[vardepsexclude] += "BB_ORIGENV"
+vigiles_merge_external_sboms[vardeps] += "VIGILES_EXTERNAL_SBOM_DEBUG VIGILES_INCLUDE_CLOSED_LICENSES"
+
+
 python do_vigiles_image() {
     bb.note("Collecting Vigiles Metadata")
     cve_manifest = vigiles_image_collect(d)
+    cve_manifest = vigiles_merge_external_sboms(d, cve_manifest)
 
     bb.note("Writing Vigiles Metadata")
     vigiles_write_manifest(d, "cve", cve_manifest)
@@ -1119,6 +1182,7 @@ python do_vigiles_image() {
 
 addtask do_vigiles_image after do_rootfs before do_image
 do_vigiles_image[nostamp] = "1"
+do_vigiles_image[vardepsexclude] += "BB_ORIGENV"
 do_rootfs[nostamp] = "1"
 do_rootfs[recrdeptask] += "do_vigiles_pkg"
 do_rootfs[recideptask] += "do_vigiles_pkg"
@@ -1372,7 +1436,8 @@ python() {
 do_vigiles_uboot_config[nostamp] = "1"
 
 
-def log_vigiles_response(d, log_type="INFO", msg="", response=""):
+def log_vigiles_response(d, log_type="INFO", msg="", response="", fatal_only=False):
+    # Optional imports must not fail the build at nonfatal logging levels.
     def log(l_type, log_buffer):
         if l_type == "DEBUG":
             return bb.debug(1, log_buffer)
@@ -1381,7 +1446,7 @@ def log_vigiles_response(d, log_type="INFO", msg="", response=""):
             error_level = error_level.upper()
             if error_level not in ["INFO", "WARNING", "ERROR", "FATAL"]:
                 bb.fatal("Invalid value for VIGILES_ERROR_LEVEL. Choose from INFO, WARNING, ERROR or FATAL")
-            l_type = error_level
+            l_type = "WARNING" if fatal_only and error_level != "FATAL" else error_level
 
         return error_level_map[l_type](log_buffer)
     
