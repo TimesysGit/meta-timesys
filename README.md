@@ -310,6 +310,61 @@ VIGILES_SUBFOLDER_NAME = "Release X.x"
 
 
 
+### Including External SPDX SBOMs
+
+Use `VIGILES_EXTERNAL_SBOMS` to include packages from external SPDX SBOMs in the
+image's Vigiles SBOM. Files may come from any build system or generator. The
+combined SBOM is written to the usual output file and uploaded as usual.
+
+| SPDX version | Input formats |
+| --- | --- |
+| 2.2 / 2.3 | Tag/Value, JSON, YAML, XML, RDF/XML |
+| 3.0.1 | JSON-LD |
+
+Prepare a Python 3.9+ environment before building. For container builds, install
+it inside the container:
+
+```sh
+python3.9 -m venv /path/to/spdx-venv
+/path/to/spdx-venv/bin/python -m pip install \
+    'spdx-tools==0.8.3' 'spdx-python-model==0.0.5' 'packageurl-python==0.16.0'
+```
+
+Add the interpreter and input paths to `conf/local.conf`:
+
+```bitbake
+VIGILES_EXTERNAL_SBOM_PYTHON = "/path/to/spdx-venv/bin/python"
+VIGILES_EXTERNAL_SBOMS = "${TOPDIR}/sboms/application.spdx.json ${TOPDIR}/sboms/firmware.spdx.json"
+```
+
+Input paths are separated by whitespace; relative paths resolve against
+`${TOPDIR}`. Paths containing whitespace are not supported. BitBake does not
+install the Python dependencies. Leave `VIGILES_EXTERNAL_SBOMS` empty to disable
+importing.
+
+Existing image package metadata takes precedence. Other versions are included
+as additional packages, with limited identifier and dependency details. Packages
+without a version or a uniquely versioned PURL are skipped with a warning.
+Invalid files or missing runtime dependencies also warn and skip the affected
+import. Set `VIGILES_ERROR_LEVEL = "FATAL"` to fail on rejected inputs or an
+unavailable runtime.
+
+Inputs attach to the image root by default. To select an existing package or
+application parent, use its exact package key:
+
+```bitbake
+VIGILES_EXTERNAL_SBOM_PARENTS = '{"${TOPDIR}/sboms/application.spdx.json": {"type": "package", "key": "demopackage"}}'
+```
+
+Unresolved parents fall back to the image root with a warning. Attachment uses
+entry points and preserves build/runtime scopes and transitive dependencies;
+unsafe links warn and are skipped. Generic SPDX dependencies are treated as
+runtime dependencies.
+
+For troubleshooting, set `VIGILES_EXTERNAL_SBOM_DEBUG = "1"` to save source
+content, normalized records and diagnostics under `${VIGILES_DIR}/debug`.
+
+
 ### Specifying Additional Packages to Check
 
 In some cases, a BSP may want to include packages that are built outside of
