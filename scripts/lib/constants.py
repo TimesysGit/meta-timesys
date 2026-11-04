@@ -9,6 +9,10 @@
 ###########################################################################
 
 
+SPDX_VALID_VERSIONS = {"2.2", "2.3", "3.0.1"}
+SPDX_VALID_FILE_TYPES = ["TAG", "JSON", "RDFXML", "YAML", "XML", "JSON-LD"]
+
+
 DOWNLOAD_SBOM_OPTIONS = {
     "cyclonedx": {
         "1.7": ("json", "xml"),
