@@ -223,13 +223,13 @@ do_populate_sdk[recrdeptask] += "do_collect_build_deps do_collect_runtime_deps"
 
 
 def get_package_checksum(d):
-    from bb.fetch2 import CHECKSUM_LIST
+    from bb.fetch import CHECKSUM_LIST
 
     allowed_checksums = ("SHA1", "SHA224", "SHA256", "SHA384", "SHA512", "MD2", "MD4", "MD5", "MD6")
     checksums = []
 
     for src_uri in d.getVar('SRC_URI').split():
-        fetch_data = bb.fetch2.FetchData(src_uri, d)
+        fetch_data = bb.fetch.FetchData(src_uri, d)
         if fetch_data.localpath and fetch_data.method.supports_checksum(fetch_data):
             for checksum_id in CHECKSUM_LIST:
                 if checksum_id.upper() not in allowed_checksums:
