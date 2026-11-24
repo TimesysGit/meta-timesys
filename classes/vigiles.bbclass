@@ -800,15 +800,23 @@ def _filter_excluded_packages(d, vgls_pkgs):
 
     bb.debug(2, "Vigiles: Requested packages to exclude: %s" % list(excld_pkgs))
 
-    pkg_matches = list(set([
-        k
-        for k, v in vgls_pkgs.items()
-        if v['name'] in excld_pkgs
-    ]))
+    pkg_matches = []
+    for pkg_key, pkg_info in vgls_pkgs.items():
+        if pkg_info['name'] in excld_pkgs:
+            pkg_matches.append(pkg_key)
 
-    bb.debug(1, "Vigiles: Excluding Packages: %s" % sorted(pkg_matches))
+        dependencies = pkg_info.get('dependencies', {})
+        for dependency_type in ('build', 'runtime'):
+            if dependency_type in dependencies:
+                dependencies[dependency_type] = [
+                    dep for dep in dependencies[dependency_type]
+                    if dep not in excld_pkgs
+                ]
+
     for pkg_key in pkg_matches:
         vgls_pkgs.pop(pkg_key)
+
+    bb.debug(1, "Vigiles: Excluding Packages: %s" % sorted(pkg_matches))
 
 def _get_packages(d, pn_list):
     indict = tsmeta_read_dictdir(d, "cve")
@@ -1063,10 +1071,11 @@ def vigiles_image_collect(d):
             manifest_name    = _name,
             packages         = _get_packages(d, pn_list)
         )
+    add_dependencies(dict_out)
+
     dict_out.update(_get_extra_packages(d))
     _filter_excluded_packages(d, dict_out['packages'])
     
-    add_dependencies(dict_out)
     # Add default package fields
     dict_out = set_package_field_defaults(dict_out)
     dict_out["vulnerabilities"] = _get_vulnerabilities(
