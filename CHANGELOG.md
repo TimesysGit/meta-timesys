@@ -1,5 +1,19 @@
 # Changelog
 
+## [v2.39.0] - 2026-12-10
+
+### Added
+
+* [feature] Include package scoped child SPDX SBOMs in generated SBOMs for hierarchical vulnerability analysis
+
+### Changed
+
+* [vigiles.bbclass] Replace deprecated bb.fetch2 APIs with bb.fetch
+
+### Fixed
+
+* [vigiles.bbclass] Fix: Remove excluded packages from dependency lists after dependency expansion
+
 ## [v2.38.0] - 2026-11-06
 
 ### Added
