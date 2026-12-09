@@ -1,5 +1,15 @@
 # Changelog
 
+## [v2.34.0+morty] - 2026-12-10
+
+### Added
+
+* [feature] Include package scoped child SPDX SBOMs in generated SBOMs for hierarchical vulnerability analysis
+
+### Fixed
+
+* [vigiles.bbclass] Fix: Remove excluded packages from dependency lists after dependency expansion
+
 ## [v2.33.0+morty] - 2026-11-06
 
 ### Added
